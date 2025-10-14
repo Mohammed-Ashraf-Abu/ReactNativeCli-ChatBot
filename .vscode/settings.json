@@ -1,0 +1,45 @@
+{
+  "workbench.colorCustomizations": {
+    "activityBar.activeBackground": "#F97316",
+    "activityBar.background": "#1e1e1e",
+    "activityBar.foreground": "#fff7ed",
+    "activityBarBadge.background": "#fb923c",
+
+    "statusBar.background": "#1e1e1e",
+    "statusBar.foreground": "#fff7ed",
+    "statusBarItem.hoverBackground": "#F97316",
+
+    "titleBar.activeBackground": "#1e1e1e",
+    "titleBar.activeForeground": "#fff7ed",
+    "titleBar.inactiveBackground": "#292524",
+    "titleBar.inactiveForeground": "#fed7aa",
+
+    "sideBar.background": "#292524",
+    "sideBar.foreground": "#fff7ed",
+    "sideBarSectionHeader.background": "#1c1917",
+    "sideBarSectionHeader.foreground": "#F97316",
+
+    "editor.background": "#0c0a09",
+    "editor.foreground": "#fff7ed",
+    "editor.lineHighlightBackground": "#292524",
+    "editor.selectionBackground": "#F97316",
+
+    "terminal.background": "#000000",
+    "terminal.foreground": "#00ff00",
+    "terminalCursor.foreground": "#00ff00",
+
+    "tab.activeBackground": "#1e1e1e",
+    "tab.activeForeground": "#fff7ed",
+    "tab.inactiveBackground": "#292524",
+    "tab.inactiveForeground": "#fed7aa",
+    "tab.border": "#F97316",
+
+    "focusBorder": "#F97316",
+    "contrastBorder": "#F97316",
+
+    "peacock.color": "#F97316"
+  },
+  "editor.fontSize": 11.5,
+  "editor.fontFamily": "'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace",
+  "editor.fontLigatures": true
+}
