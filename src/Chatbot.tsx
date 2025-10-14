@@ -2,6 +2,8 @@ import React, {useState, useCallback, useEffect} from 'react';
 import {ActivityIndicator, StyleSheet, View, Text} from 'react-native';
 import {GiftedChat, IMessage} from 'react-native-gifted-chat';
 import Markdown from 'react-native-markdown-display';
+import EventSource from 'react-native-sse';
+import {API_CONFIG} from './config';
 
 export const ChatBot = () => {
   const [messages, setMessages] = useState<IMessage[]>([]);
@@ -9,166 +11,174 @@ export const ChatBot = () => {
   const [isStreaming, setIsStreaming] = useState(false);
   const [currentStreamingMessage, setCurrentStreamingMessage] =
     useState<string>('');
+  const [eventSource, setEventSource] = useState<EventSource | null>(null);
+  const [text, setText] = useState('');
 
+  // useEffect(() => {
+  //   setMessages([
+  //     {
+  //       _id: 1,
+  //       text: "Hello! I'm your AI assistant. How can I help you today? 🤖",
+  //       createdAt: new Date(),
+  //       user: {
+  //         _id: 2,
+  //         name: 'AI Assistant',
+  //         avatar: 'https://placeimg.com/140/140/tech',
+  //       },
+  //       image:
+  //         'https://images.pexels.com/photos/326055/pexels-photo-326055.jpeg?auto=compress&cs=tinysrgb&dpr=1&w=500',
+  //       // quickReplies: {
+  //       //   type: 'checkbox', // or 'radio',
+  //       //   values: [
+  //       //     {
+  //       //       title: 'Yes, let me show you with a picture!',
+  //       //       value: 'yes_picture',
+  //       //     },
+  //       //     {
+  //       //       title: 'Nope. What?',
+  //       //       value: 'no',
+  //       //     },
+  //       //   ],
+  //       // },
+  //     },
+  //   ]);
+  // }, []);
+
+  // Cleanup EventSource on component unmount
   useEffect(() => {
-    setMessages([
-      {
-        _id: 1,
-        text: "Hello! I'm your AI assistant. How can I help you today? 🤖",
-        createdAt: new Date(),
-        user: {
-          _id: 2,
-          name: 'AI Assistant',
-          avatar: 'https://placeimg.com/140/140/tech',
-        },
-        image:
-          'https://images.pexels.com/photos/326055/pexels-photo-326055.jpeg?auto=compress&cs=tinysrgb&dpr=1&w=500',
-        // quickReplies: {
-        //   type: 'checkbox', // or 'radio',
-        //   values: [
-        //     {
-        //       title: 'Yes, let me show you with a picture!',
-        //       value: 'yes_picture',
-        //     },
-        //     {
-        //       title: 'Nope. What?',
-        //       value: 'no',
-        //     },
-        //   ],
-        // },
-      },
-    ]);
-  }, []);
+    return () => {
+      if (eventSource) {
+        eventSource.close();
+      }
+    };
+  }, [eventSource]);
 
-  const onSend = useCallback(async (newMessages: IMessage[] = []) => {
-    setMessages(prev => GiftedChat.append(prev, newMessages));
-    setIsTyping(true);
-    setIsStreaming(true);
-    setCurrentStreamingMessage('');
+  const onSend = useCallback(
+    async (newMessages: IMessage[] = []) => {
+      setMessages(prev => GiftedChat.append(prev, newMessages));
+      setIsTyping(true);
+      setIsStreaming(true);
+      setCurrentStreamingMessage('');
 
-    try {
-      // Create a streaming request using fetch instead of axios for better streaming support
-      const response = await fetch(
-        'https://openrouter.ai/api/v1/chat/completions',
-        {
+      try {
+        // Create SSE connection using react-native-sse
+        const es = new EventSource(API_CONFIG.OPENROUTER_BASE_URL, {
           method: 'POST',
           headers: {
-            Authorization:
-              'Bearer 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',
-            'HTTP-Referer': 'https://mychatbot.com',
+            // Authorization: `Bearer ${API_CONFIG.OPENROUTER_API_KEY}`,
+            'HTTP-Referer': API_CONFIG.HTTP_REFERER,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model: 'meta-llama/llama-3.3-70b-instruct:free',
-            messages: [{role: 'user', content: newMessages[0].text}],
-            stream: true,
+            message: text,
+            // model: API_CONFIG.MODEL,
+            // messages: [{role: 'user', content: newMessages[0].text}],
+            // stream: true,
           }),
-        },
-      );
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
+        });
 
-      // For React Native, we'll simulate streaming by processing the response
-      // and updating the UI progressively
-      const responseText = await response.text();
-      console.log(responseText, 'responseText');
-      // Split the response into lines and process each SSE event
-      const lines = responseText.split('\n');
-      let fullResponse = '';
+        // Store EventSource reference for cleanup
+        setEventSource(es);
 
-      // Process each line and simulate streaming
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const dataContent = line.substring(6);
+        let fullResponse = '';
 
-          if (dataContent === '[DONE]') {
-            // Streaming complete
-            setIsStreaming(false);
-            const botMessage: IMessage = {
-              _id: Math.round(Math.random() * 1000000),
-              text: fullResponse,
-              createdAt: new Date(),
-              user: {
-                _id: 2,
-                name: 'AI Assistant',
-                avatar: 'https://placeimg.com/140/140/tech',
-              },
-            };
-            setMessages(prev => GiftedChat.append(prev, [botMessage]));
-            setCurrentStreamingMessage('');
-            return;
-          } else {
-            try {
-              const parsed = JSON.parse(dataContent);
-              if (
-                parsed.choices &&
-                parsed.choices[0] &&
-                parsed.choices[0].delta &&
-                parsed.choices[0].delta.content
-              ) {
-                const content = parsed.choices[0].delta.content;
-                fullResponse += content;
-
-                // Update the streaming message
-                setCurrentStreamingMessage(fullResponse);
-
-                // Add a small delay to simulate streaming effect
-                await new Promise(resolve => setTimeout(resolve, 50));
+        // Handle incoming messages
+        es.addEventListener('message', event => {
+          try {
+            console.log('event', event.data);
+            // console.log('event.data', event.data);
+            if (event.data) {
+              // Check if this is the [DONE] signal
+              if (event.data === '[DONE]') {
+                // console.log('Stream completed with [DONE] signal');
+                setIsStreaming(false);
+                es.close();
+                return;
               }
-            } catch (error) {
-              console.warn('Failed to parse data line:', dataContent);
+
+              // Try to parse as JSON for regular data
+              const data = JSON.parse(event.data);
+              // console.log('data', data);
+              // console.log('data asdd', data);
+
+              if (data?.text) {
+                const content = data.text;
+                fullResponse += content;
+                setCurrentStreamingMessage(fullResponse);
+              }
+            }
+          } catch (error) {
+            console.warn('Failed to parse SSE data:', event.data);
+          }
+        });
+
+        // Handle stream completion
+        es.addEventListener('close', () => {
+          setIsStreaming(false);
+          const botMessage: IMessage = {
+            _id: Math.round(Math.random() * 1000000),
+            text: fullResponse,
+            createdAt: new Date(),
+            user: {
+              _id: 2,
+              name: 'AI Assistant',
+              avatar: 'https://placeimg.com/140/140/tech',
+            },
+          };
+          setMessages(prev => GiftedChat.append(prev, [botMessage]));
+          setCurrentStreamingMessage('');
+          es.close();
+        });
+
+        // Handle errors
+        es.addEventListener('error', error => {
+          console.error('SSE Error:', error);
+
+          // Show user-friendly error message
+          if ('message' in error && error.message) {
+            try {
+              const errorMessage = JSON.parse(error.message);
+              if (errorMessage?.error?.message) {
+                console.error('API Error:', errorMessage.error.message);
+              }
+            } catch (parseError) {
+              console.error('Error parsing API response:', parseError);
             }
           }
-        }
+
+          setIsStreaming(false);
+          es.close();
+        });
+      } catch (error: any) {
+        console.error(
+          'OpenRouter error:',
+          error?.response?.data || error.message,
+        );
+        setIsStreaming(false);
+      } finally {
+        setIsTyping(false);
+        setText(''); // Clear the text input
       }
-    } catch (error: any) {
-      console.error(
-        'OpenRouter error:',
-        error?.response?.data || error.message,
-      );
+    },
+    [text],
+  );
 
-      // Fallback to non-streaming response on error
-      // try {
-      //   const response = await axios.post(
-      //     'https://openrouter.ai/api/v1/chat/completions',
-      //     {
-      //       model: 'meta-llama/llama-3.3-70b-instruct:free',
-      //       messages: [{role: 'user', content: newMessages[0].text}],
-      //       stream: false,
-      //     },
-      //     {
-      //       headers: {
-      //         Authorization:
-      //           'Bearer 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',
-      //         'HTTP-Referer': 'https://mychatbot.com',
-      //         'Content-Type': 'application/json',
-      //       },
-      //     },
-      //   );
-
-      //   const botReply = response.data.choices?.[0]?.message?.content;
-      //   if (botReply) {
-      //     const botMessage: IMessage = {
-      //       _id: Math.round(Math.random() * 1000000),
-      //       text: botReply,
-      //       createdAt: new Date(),
-      //       user: {
-      //         _id: 2,
-      //         name: 'AI Assistant',
-      //         avatar: 'https://placeimg.com/140/140/tech',
-      //       },
-      //     };
-      //     setMessages(prev => GiftedChat.append(prev, [botMessage]));
-      //   }
-      // } catch (fallbackError) {
-      //   console.error('Fallback error:', fallbackError);
-      // }
-    } finally {
-      setIsTyping(false);
-      setIsStreaming(false);
+  const handleSendFromEnter = useCallback(() => {
+    if (text.trim()) {
+      const newMessage: IMessage = {
+        _id: Math.round(Math.random() * 1000000),
+        text: text.trim(),
+        createdAt: new Date(),
+        user: {
+          _id: 1,
+          name: 'Atom',
+          avatar:
+            'https://images.unsplash.com/photo-1575936123452-b67c3203c357?fm=jpg&q=60&w=3000&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Mnx8aW1hZ2V8ZW58MHx8MHx8fDA%3D',
+        },
+      };
+      onSend([newMessage]);
     }
-  }, []);
+  }, [text, onSend]);
 
   const displayMessages =
     isStreaming && currentStreamingMessage
@@ -190,27 +200,26 @@ export const ChatBot = () => {
   // Custom message renderer to support markdown
   const renderMessage = (props: any) => {
     const {currentMessage} = props;
-    console.log('currentMessage', currentMessage);
+    // console.log('currentMessage', currentMessage);
 
-    // Check if the message is from the AI assistant
-    // if (currentMessage.user._id === 2) {
+    if (currentMessage.user._id === 2) {
+      return (
+        <View style={styles.messageContainer}>
+          <View style={styles.aiMessageBubble}>
+            <Markdown style={markdownStyles}>{currentMessage.text}</Markdown>
+          </View>
+        </View>
+      );
+    }
+
+    // Default message rendering for user messages
     return (
       <View style={styles.messageContainer}>
-        <View style={styles.aiMessageBubble}>
-          <Markdown style={markdownStyles}>{currentMessage.text}</Markdown>
+        <View style={styles.userMessageBubble}>
+          <Text style={styles.userMessageText}>{currentMessage.text}</Text>
         </View>
       </View>
     );
-    // }
-
-    // Default message rendering for user messages
-    // return (
-    //   <View style={styles.messageContainer}>
-    //     <View style={styles.userMessageBubble}>
-    //       <Text style={styles.userMessageText}>{currentMessage.text}</Text>
-    //     </View>
-    //   </View>
-    // );
   };
 
   return (
@@ -235,6 +244,12 @@ export const ChatBot = () => {
         showAvatarForEveryMessage={true}
         renderAvatarOnTop={true}
         renderUsernameOnMessage={true}
+        textInputProps={{
+          multiline: false,
+          value: text,
+          onChangeText: setText,
+          onSubmitEditing: handleSendFromEnter,
+        }}
         renderFooter={() =>
           isStreaming ? (
             <View style={styles.streamingIndicator}>
@@ -252,7 +267,7 @@ export const ChatBot = () => {
 const markdownStyles = {
   body: {
     fontSize: 16,
-    color: '#1a1a1a',
+    color: 'red',
     lineHeight: 24,
     fontFamily: 'System',
   },
@@ -274,8 +289,11 @@ const styles = StyleSheet.create({
   aiMessageBubble: {
     backgroundColor: '#fff',
     borderRadius: 16,
-    padding: 16,
-    maxWidth: '90%',
+    // padding: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+    // marginBottom: 20,
+    // maxWidth: '85%',
     alignSelf: 'flex-start',
     shadowColor: '#000',
     shadowOffset: {
@@ -292,7 +310,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#007AFF',
     borderRadius: 16,
     padding: 16,
-    maxWidth: '90%',
+    maxWidth: '85%',
     alignSelf: 'flex-end',
     shadowColor: '#007AFF',
     shadowOffset: {
