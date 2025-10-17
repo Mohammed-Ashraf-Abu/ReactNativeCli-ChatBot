@@ -14,35 +14,20 @@ export const ChatBot = () => {
   const [eventSource, setEventSource] = useState<EventSource | null>(null);
   const [text, setText] = useState('');
 
-  // useEffect(() => {
-  //   setMessages([
-  //     {
-  //       _id: 1,
-  //       text: "Hello! I'm your AI assistant. How can I help you today? 🤖",
-  //       createdAt: new Date(),
-  //       user: {
-  //         _id: 2,
-  //         name: 'AI Assistant',
-  //         avatar: 'https://placeimg.com/140/140/tech',
-  //       },
-  //       image:
-  //         'https://images.pexels.com/photos/326055/pexels-photo-326055.jpeg?auto=compress&cs=tinysrgb&dpr=1&w=500',
-  //       // quickReplies: {
-  //       //   type: 'checkbox', // or 'radio',
-  //       //   values: [
-  //       //     {
-  //       //       title: 'Yes, let me show you with a picture!',
-  //       //       value: 'yes_picture',
-  //       //     },
-  //       //     {
-  //       //       title: 'Nope. What?',
-  //       //       value: 'no',
-  //       //     },
-  //       //   ],
-  //       // },
-  //     },
-  //   ]);
-  // }, []);
+  useEffect(() => {
+    setMessages([
+      {
+        _id: 1,
+        text: "Hello! I'm your AI assistant. How can I help you today? 🤖",
+        createdAt: new Date(),
+        user: {
+          _id: 2,
+          name: 'AI Assistant',
+          avatar: 'https://placeimg.com/140/140/tech',
+        },
+      },
+    ]);
+  }, []);
 
   // Cleanup EventSource on component unmount
   useEffect(() => {
@@ -53,115 +38,113 @@ export const ChatBot = () => {
     };
   }, [eventSource]);
 
-  const onSend = useCallback(
-    async (newMessages: IMessage[] = []) => {
-      setMessages(prev => GiftedChat.append(prev, newMessages));
-      setIsTyping(true);
-      setIsStreaming(true);
-      setCurrentStreamingMessage('');
+  const onSend = useCallback(async (newMessages: IMessage[] = []) => {
+    setMessages(prev => GiftedChat.append(prev, newMessages));
+    setIsTyping(true);
+    setIsStreaming(true);
+    setCurrentStreamingMessage('');
 
-      try {
-        // Create SSE connection using react-native-sse
-        const es = new EventSource(API_CONFIG.OPENROUTER_BASE_URL, {
-          method: 'POST',
-          headers: {
-            // Authorization: `Bearer ${API_CONFIG.OPENROUTER_API_KEY}`,
-            'HTTP-Referer': API_CONFIG.HTTP_REFERER,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            message: text,
-            // model: API_CONFIG.MODEL,
-            // messages: [{role: 'user', content: newMessages[0].text}],
-            // stream: true,
-          }),
-        });
+    try {
+      // Create SSE connection using react-native-sse
+      const es = new EventSource(API_CONFIG.OPENROUTER_BASE_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${API_CONFIG.OPENROUTER_API_KEY}`,
+          'HTTP-Referer': API_CONFIG.HTTP_REFERER,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          // message: text,
+          // conversationId: 'conv_1760705911672_mfs1vb92k',
+          model: API_CONFIG.MODEL,
+          messages: [{role: 'user', content: newMessages[0].text}],
+          stream: true,
+        }),
+      });
 
-        // Store EventSource reference for cleanup
-        setEventSource(es);
+      // Store EventSource reference for cleanup
+      setEventSource(es);
 
-        let fullResponse = '';
+      let fullResponse = '';
 
-        // Handle incoming messages
-        es.addEventListener('message', event => {
-          try {
-            console.log('event', event.data);
-            // console.log('event.data', event.data);
-            if (event.data) {
-              // Check if this is the [DONE] signal
-              if (event.data === '[DONE]') {
-                // console.log('Stream completed with [DONE] signal');
-                setIsStreaming(false);
-                es.close();
-                return;
-              }
-
-              // Try to parse as JSON for regular data
-              const data = JSON.parse(event.data);
-              // console.log('data', data);
-              // console.log('data asdd', data);
-
-              if (data?.text) {
-                const content = data.text;
-                fullResponse += content;
-                setCurrentStreamingMessage(fullResponse);
-              }
+      // Handle incoming messages
+      es.addEventListener('message', event => {
+        try {
+          // console.log('event', event.data);
+          // console.log('event.data', event.data);
+          if (event.data) {
+            // Check if this is the [DONE] signal
+            if (event.data === '[DONE]') {
+              // console.log('Stream completed with [DONE] signal');
+              setIsStreaming(false);
+              es.close();
+              return;
             }
-          } catch (error) {
-            console.warn('Failed to parse SSE data:', event.data);
-          }
-        });
 
-        // Handle stream completion
-        es.addEventListener('close', () => {
-          setIsStreaming(false);
-          const botMessage: IMessage = {
-            _id: Math.round(Math.random() * 1000000),
-            text: fullResponse,
-            createdAt: new Date(),
-            user: {
-              _id: 2,
-              name: 'AI Assistant',
-              avatar: 'https://placeimg.com/140/140/tech',
-            },
-          };
-          setMessages(prev => GiftedChat.append(prev, [botMessage]));
-          setCurrentStreamingMessage('');
-          es.close();
-        });
+            // Try to parse as JSON for regular data
+            const data = JSON.parse(event.data);
+            console.log('data added', data);
 
-        // Handle errors
-        es.addEventListener('error', error => {
-          console.error('SSE Error:', error);
-
-          // Show user-friendly error message
-          if ('message' in error && error.message) {
-            try {
-              const errorMessage = JSON.parse(error.message);
-              if (errorMessage?.error?.message) {
-                console.error('API Error:', errorMessage.error.message);
-              }
-            } catch (parseError) {
-              console.error('Error parsing API response:', parseError);
+            // Handle OpenRouter streaming response format
+            if (data?.choices?.[0]?.delta?.content) {
+              const content = data.choices[0].delta.content;
+              fullResponse += content;
+              setCurrentStreamingMessage(fullResponse);
             }
           }
+        } catch (error) {
+          console.warn('Failed to parse SSE data:', event.data);
+        }
+      });
 
-          setIsStreaming(false);
-          es.close();
-        });
-      } catch (error: any) {
-        console.error(
-          'OpenRouter error:',
-          error?.response?.data || error.message,
-        );
+      // Handle stream completion
+      es.addEventListener('close', () => {
         setIsStreaming(false);
-      } finally {
-        setIsTyping(false);
-        setText(''); // Clear the text input
-      }
-    },
-    [text],
-  );
+        const botMessage: IMessage = {
+          _id: Math.round(Math.random() * 1000000),
+          text: fullResponse,
+          createdAt: new Date(),
+          user: {
+            _id: 2,
+            name: 'AI Assistant',
+            avatar: 'https://placeimg.com/140/140/tech',
+          },
+        };
+        setMessages(prev => GiftedChat.append(prev, [botMessage]));
+        setCurrentStreamingMessage('');
+        es.close();
+      });
+
+      // Handle errors
+      es.addEventListener('error', error => {
+        console.error('SSE Error:', error);
+
+        // Show user-friendly error message
+        if ('message' in error && error.message) {
+          try {
+            const errorMessage = JSON.parse(error.message);
+            if (errorMessage?.error?.message) {
+              console.error('API Error:', errorMessage.error.message);
+            }
+          } catch (parseError) {
+            console.error('Error parsing API response:', parseError);
+          }
+        }
+
+        setIsStreaming(false);
+        es.close();
+      });
+    } catch (error: any) {
+      console.error(
+        'OpenRouter error:',
+        error?.response?.data || error.message,
+      );
+      setIsStreaming(false);
+    } finally {
+      setIsTyping(false);
+      setText(''); // Clear the text input
+    }
+  }, []);
 
   const handleSendFromEnter = useCallback(() => {
     if (text.trim()) {
